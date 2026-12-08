@@ -142,11 +142,10 @@ async def lifespan(app):
     await stop_bot()
 
 app=FastAPI(title="ARLING FACEIT Telegram Mini App",lifespan=lifespan)
-app.mount("/static",StaticFiles(directory=BASE/"static"),name="static")
 
 @app.get("/")
-def index(): return FileResponse(BASE/"static"/"index.html")
-
+def home():
+    return FileResponse(BASE/"index.html")
 @app.get("/health")
 def health(): return {"ok":True,"bot_configured":bool(BOT_TOKEN),"webapp_url_configured":bool(WEBAPP_URL)}
 
