@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no"><meta name="theme-color" content="#09090d"><title>ARLING FACEIT</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<style>
+:root{color-scheme:dark}*{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at 80% 10%,#401326,transparent 35%),#09090d;color:#f4f4f8;font:15px system-ui}header{padding:18px;font-size:21px;font-weight:950;border-bottom:1px solid #2c2c36}header span{color:#f22670}main{max-width:720px;margin:auto;padding:15px 14px 90px}.card{background:#17171f;border:1px solid #30303a;border-radius:16px;padding:16px;margin:12px 0}h1{font-size:25px;margin:7px 0}h2{font-size:18px;margin:0 0 10px}p{color:#a2a2b0;line-height:1.45}button,input{font:inherit}button{background:#f22670;color:white;border:0;border-radius:11px;padding:12px 15px;font-weight:850;margin:4px 0}button.secondary{background:#292934}input{display:block;width:100%;padding:12px;border-radius:10px;border:1px solid #3a3a46;background:#0d0d13;color:white;margin:7px 0 12px}.tabs{display:flex;gap:6px;flex-wrap:wrap}.tabs button{flex:1}.hidden{display:none}.muted{color:#999}.player{padding:9px 0;border-bottom:1px solid #30303a}.good{color:#4bdb9a}.map{display:flex;justify-content:space-between;align-items:center;padding:10px;background:#101017;border-radius:10px;margin:7px 0}.map button{font-size:12px;padding:8px}.notice{color:#ffb8d0;font-size:12px}
+</style></head><body><header>ARLING<span> FACEIT</span></header><main>
+<div class="card" id="loading">Подключаем Telegram и проверяем аккаунт…</div>
+<div id="app" class="hidden">
+<div class="tabs"><button onclick="profile()">Профиль</button><button onclick="topList()">Топ</button><button onclick="newMatch()">Найти матч</button></div>
+<div class="card"><p>ТВОЙ ПРОФИЛЬ</p><h1 id="nickname">Игрок</h1><div id="identity" class="muted"></div><label>Изменить ник</label><input id="nickEdit" maxlength="20"><button onclick="rename()">Сохранить</button></div>
+<div class="card"><h2>Рейтинг</h2><h1 id="elo">1000 ELO</h1><p>Сезон 1 • ARLING FACEIT</p></div>
+<div class="card"><h2>Выбери режим</h2><p>Создай лобби в нужном формате.</p><button onclick="newMatch('1v1')">⚔ 1 на 1</button><button class="secondary" onclick="newMatch('5v5')">⚔ 5 на 5</button><div id="matchArea"></div></div>
+<div class="card"><h2>Таблица лидеров</h2><div id="leaderArea"></div></div>
+<p class="notice">Профиль привязан к Telegram. Подтверждение аккаунта Standoff 2 не требуется.</p>
+</div></main>
+<script>
+const tg=window.Telegram?.WebApp;let token=localStorage.getItem('arling_token'),matchId=null;
+if(tg){tg.ready();tg.expand();if(tg.setHeaderColor)tg.setHeaderColor('#09090d');}
+async function api(path,method='GET',body){let r=await fetch('/api'+path,{method,headers:{'Content-Type':'application/json',...(token?{Authorization:'Bearer '+token}:{})},...(body?{body:JSON.stringify(body)}:{})});let d=await r.json();if(!r.ok)throw Error(d.detail||'Ошибка API');return d}
+async function boot(){try{if(!token){if(!tg?.initData)throw Error('Открой Mini App через кнопку в Telegram, а не обычным браузером.');let d=await api('/telegram/auth','POST',{initData:tg.initData});token=d.token;localStorage.setItem('arling_token',token)}await profile();await topList();loading.classList.add('hidden');app.classList.remove('hidden')}catch(e){loading.textContent=e.message}}
+async function profile(){let d=await api('/me');nickname.textContent=d.nickname;identity.textContent=d.id;elo.textContent=d.elo+' ELO';nickEdit.value=d.nickname}
+async function rename(){try{await api('/me','PATCH',{nickname:nickEdit.value});await profile()}catch(e){alert(e.message)}}
+async function topList(){try{let a=await api('/leaderboard');leaderArea.innerHTML=a.map((u,i)=>`<div class="player">#${i+1} ${esc(u.nickname)} — ${u.elo} ELO</div>`).join('')||'Пока нет игроков'}catch(e){leaderArea.textContent=e.message}}
+function esc(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
+async function newMatch(mode='5v5'){try{let d=await api('/matches','POST',{mode});matchId=d.match_id;let size=mode==='1v1'?'1 на 1':'5 на 5';matchArea.innerHTML=`<p>Лобби #${matchId} • режим <b>${size}</b></p><p>Нужно игроков: ${d.required_players}. Подтверди участие:</p><button onclick="ready()">Я готов</button><button class="secondary" onclick="refreshMatch()">Обновить</button><div id="matchState"></div><p>Карты: Breeze, Province, Rust, Sakura, Sandstone, Zone 9</p>`}catch(e){alert(e.message)}}
+async function ready(){try{await api(`/matches/${matchId}/ready`,'POST',{ready:true});await refreshMatch()}catch(e){alert(e.message)}}
+async function refreshMatch(){try{let d=await api(`/matches/${matchId}`);matchState.textContent=JSON.stringify(d,null,2)}catch(e){alert(e.message)}}
+boot();
+</script></body></html>
