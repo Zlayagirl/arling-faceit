@@ -16,7 +16,30 @@
 <script>
 const tg=window.Telegram?.WebApp;let token=localStorage.getItem('arling_token'),matchId=null;
 if(tg){tg.ready();tg.expand();if(tg.setHeaderColor)tg.setHeaderColor('#09090d');}
-async function api(path,method='GET',body){let r=await fetch('/api'+path,{method,headers:{'Content-Type':'application/json',...(token?{Authorization:'Bearer '+token}:{})},...(body?{body:JSON.stringify(body)}:{})});let d=await r.json();if(!r.ok)throw Error(d.detail||'Ошибка API');return d}
+async function api(path,method='GET',body){
+  let r=await fetch('/api'+path,{
+    method,
+    headers:{
+      'Content-Type':'application/json',
+      ...(token?{Authorization:'Bearer '+token}:{})
+    },
+    ...(body?{body:JSON.stringify(body)}:{})
+  });
+
+  let d=await r.json();
+
+  if(!r.ok){
+    let msg=d.detail;
+    if(Array.isArray(msg)){
+      msg=msg.map(x=>x.msg||JSON.stringify(x)).join(', ');
+    } else if(typeof msg==='object' && msg!==null){
+      msg=JSON.stringify(msg);
+    }
+    throw Error(msg||'Ошибка API: '+r.status);
+  }
+
+  return d;
+}let r=await fetch('/api'+path,{method,headers:{'Content-Type':'application/json',...(token?{Authorization:'Bearer '+token}:{})},...(body?{body:JSON.stringify(body)}:{})});let d=await r.json();if(!r.ok)throw Error(d.detail||'Ошибка API');return d}
 async function boot(){try{if(!token){if(!tg?.initData)throw Error('Открой Mini App через кнопку в Telegram, а не обычным браузером.');let d=await api('/telegram/auth','POST',{initData:tg.initData});token=d.token;localStorage.setItem('arling_token',token)}await profile();await topList();loading.classList.add('hidden');app.classList.remove('hidden')}catch(e){loading.textContent=e.message}}
 async function profile(){let d=await api('/me');nickname.textContent=d.nickname;identity.textContent=d.id;elo.textContent=d.elo+' ELO';nickEdit.value=d.nickname}
 async function rename(){try{await api('/me','PATCH',{nickname:nickEdit.value});await profile()}catch(e){alert(e.message)}}
