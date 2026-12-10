@@ -1,0 +1,298 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<meta name="theme-color" content="#09090d">
+<title>ARLING FACEIT</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<style>
+:root{color-scheme:dark;--bg:#09090d;--card:#17171f;--line:#30303a;--pink:#f22670;--muted:#a2a2b0;--green:#4bdb9a}
+*{box-sizing:border-box}
+body{margin:0;background:radial-gradient(ellipse at 80% 10%,#401326,transparent 35%),var(--bg);color:#f4f4f8;font:15px system-ui,-apple-system,sans-serif}
+header{padding:18px;font-size:21px;font-weight:950;border-bottom:1px solid #2c2c36;position:sticky;top:0;background:#09090deF;backdrop-filter:blur(12px);z-index:2}
+header span{color:var(--pink)}
+main{max-width:720px;margin:auto;padding:15px 14px 90px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px;margin:12px 0}
+h1{font-size:25px;margin:7px 0}
+h2{font-size:18px;margin:0 0 10px}
+p{color:var(--muted);line-height:1.45}
+button,input{font:inherit}
+button{background:var(--pink);color:white;border:0;border-radius:11px;padding:12px 15px;font-weight:850;margin:4px 3px 4px 0;cursor:pointer}
+button.secondary{background:#292934}
+button:disabled{opacity:.5;cursor:not-allowed}
+input{display:block;width:100%;padding:12px;border-radius:10px;border:1px solid #3a3a46;background:#0d0d13;color:white;margin:7px 0 12px}
+.tabs{display:flex;gap:6px;flex-wrap:wrap}
+.tabs button{flex:1}
+.hidden{display:none!important}
+.muted{color:#999}
+.player,.match-row{padding:10px 0;border-bottom:1px solid var(--line)}
+.player:last-child,.match-row:last-child{border-bottom:0}
+.good{color:var(--green)}
+.notice{color:#ffb8d0;font-size:12px}
+.error{color:#ff8ba8;white-space:pre-wrap}
+.pill{display:inline-block;padding:4px 8px;border-radius:999px;background:#292934;color:#ddd;font-size:12px}
+.actions{display:flex;flex-wrap:wrap;gap:6px}
+.map{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:9px;background:#101017;border-radius:10px;margin:7px 0}
+.map button{font-size:12px;padding:8px}
+#loading{white-space:pre-wrap}
+.small{font-size:12px;color:var(--muted)}
+</style>
+</head>
+<body>
+<header>ARLING<span> FACEIT</span></header>
+<main>
+  <div class="card" id="loading">Подключаем Telegram и проверяем аккаунт…</div>
+  <div id="app" class="hidden">
+    <div class="tabs">
+      <button class="secondary" id="profileTab">Профиль</button>
+      <button class="secondary" id="topTab">Топ</button>
+      <button id="matchesTab">Матчи</button>
+    </div>
+
+    <section class="card" id="profileSection">
+      <p>ТВОЙ ПРОФИЛЬ</p>
+      <h1 id="nickname">Игрок</h1>
+      <div id="identity" class="muted"></div>
+      <div class="small" id="telegramStatus">Аккаунт Telegram подключён</div>
+      <h2 style="margin-top:18px">Рейтинг</h2>
+      <h1 id="elo">1000 ELO</h1>
+      <p>Сезон 1 • ARLING FACEIT</p>
+    </section>
+
+    <section class="card" id="queueSection">
+      <h2>Найти матч</h2>
+      <p>Выбери формат игры.</p>
+      <div class="actions">
+        <button id="oneMode">⚔ 1 на 1</button>
+        <button id="fiveMode" class="secondary">⚔ 5 на 5</button>
+      </div>
+      <div id="matchArea"></div>
+    </section>
+
+    <section class="card" id="topSection">
+      <h2>Таблица лидеров</h2>
+      <div id="leaderArea" class="muted">Загружаем список…</div>
+    </section>
+
+    <section class="card" id="matchesSection">
+      <h2>Активные матчи</h2>
+      <button class="secondary" id="refreshMatches">Обновить список</button>
+      <div id="matchesArea" class="muted">Загружаем матчи…</div>
+    </section>
+    <p class="notice">Профиль привязан к Telegram. В текущей версии создание матча и отметка готовности работают как базовый прототип: автоматический подбор игроков и полноценный турнирный процесс ещё не реализованы.</p>
+  </div>
+</main>
+<script>
+(() => {
+  'use strict';
+  const tg = window.Telegram && window.Telegram.WebApp ? window.Telegram.WebApp : null;
+  const $ = (id) => document.getElementById(id);
+  let token = localStorage.getItem('arling_token') || '';
+  let currentMatchId = null;
+  let currentUser = null;
+
+  if (tg) {
+    tg.ready();
+    tg.expand();
+    try { tg.setHeaderColor('#09090d'); } catch (_) {}
+    try { tg.setBackgroundColor('#09090d'); } catch (_) {}
+  }
+
+  function showError(target, message) {
+    target.textContent = message || 'Неизвестная ошибка';
+    target.classList.add('error');
+  }
+  function clearError(target) {
+    target.classList.remove('error');
+  }
+  async function api(path, method='GET', body=null) {
+    const response = await fetch('/api' + path, {
+      method,
+      headers: {
+        'Content-Type': 'application/json',
+        ...(token ? {Authorization: 'Bearer ' + token} : {})
+      },
+      ...(body !== null ? {body: JSON.stringify(body)} : {})
+    });
+    let data = {};
+    try { data = await response.json(); }
+    catch (_) { throw new Error('Сервер вернул некорректный ответ (' + response.status + ')'); }
+
+    if (!response.ok) {
+      let detail = data.detail;
+      if (Array.isArray(detail)) detail = detail.map(x => x.msg || JSON.stringify(x)).join(', ');
+      else if (detail && typeof detail === 'object') detail = JSON.stringify(detail);
+      throw new Error(detail || ('Ошибка API: ' + response.status));
+    }
+    return data;
+  }
+
+  async function telegramLogin() {
+    if (!tg || !tg.initData) {
+      throw new Error('Не получены данные Telegram. Закрой Mini App и открой её кнопкой внутри своего бота.');
+    }
+    const data = await api('/telegram/auth', 'POST', {init_data: tg.initData});
+    if (!data.token) throw new Error('Сервер не вернул токен авторизации.');
+    token = data.token;
+    localStorage.setItem('arling_token', token);
+    return data.user;
+  }
+
+  async function loadProfile() {
+    const data = await api('/me');
+    currentUser = data.user;
+    if (!currentUser) throw new Error('Сервер не вернул данные профиля.');
+    $('nickname').textContent = currentUser.nickname || 'Игрок';
+    $('identity').textContent = 'ID: ' + (currentUser.public_id || currentUser.id || '—');
+    $('elo').textContent = (currentUser.elo ?? 1000) + ' ELO';
+  }
+
+  async function loadLeaderboard() {
+    const area = $('leaderArea');
+    clearError(area);
+    area.textContent = 'Загружаем список…';
+    try {
+      const data = await api('/leaderboard');
+      const players = Array.isArray(data.players) ? data.players : [];
+      if (!players.length) { area.textContent = 'Пока нет игроков.'; return; }
+      area.innerHTML = players.map((player, index) =>
+        '<div class="player">#' + (index + 1) + ' <b>' +
+        escapeHtml(player.nickname) + '</b><span class="muted"> — ' +
+        Number(player.elo || 0) + ' ELO</span></div>'
+      ).join('');
+    } catch (error) { showError(area, error.message); }
+  }
+
+  function escapeHtml(value) {
+    return String(value ?? '').replace(/[&<>"']/g, char => ({
+      '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;'
+    }[char]));
+  }
+
+  function statusLabel(status) {
+    const labels = {
+      ready_check: 'Проверка готовности',
+      waiting: 'Ожидание',
+      searching: 'Поиск игроков',
+      active: 'Идёт матч',
+      cancelled: 'Отменён'
+    };
+    return labels[status] || status || 'Неизвестно';
+  }
+
+  async function createMatch(mode) {
+    const area = $('matchArea');
+    clearError(area);
+    area.textContent = 'Создаём лобби…';
+    try {
+      const data = await api('/matches', 'POST', {mode});
+      currentMatchId = data.match_id || data.id;
+      renderMatch(data);
+      await loadMatches();
+    } catch (error) { showError(area, error.message); }
+  }
+
+  function renderMatch(match) {
+    const area = $('matchArea');
+    const players = Array.isArray(match.players) ? match.players : [];
+    const deadline = match.ready_deadline ? Number(match.ready_deadline) * 1000 : 0;
+    const seconds = deadline ? Math.max(0, Math.ceil((deadline - Date.now()) / 1000)) : 0;
+    area.innerHTML =
+      '<hr style="border-color:#30303a;margin:16px 0">' +
+      '<p><b>Лобби #' + escapeHtml(match.match_id || match.id) + '</b> ' +
+      '<span class="pill">' + escapeHtml(match.mode) + '</span></p>' +
+      '<p>Статус: ' + escapeHtml(statusLabel(match.status)) + '</p>' +
+      '<p>До конца проверки готовности: ' + seconds + ' сек.</p>' +
+      '<p>Игроки: ' + players.length + '</p>' +
+      '<div class="actions"><button id="readyButton">Я готов</button>' +
+      '<button class="secondary" id="updateMatchButton">Обновить</button></div>' +
+      '<div id="matchFeedback" class="small"></div>' +
+      '<p class="small">Сейчас сервер создаёт лобби с одним создателем. Остальные игроки автоматически не добавляются.</p>';
+    $('readyButton').addEventListener('click', markReady);
+    $('updateMatchButton').addEventListener('click', refreshCurrentMatch);
+  }
+
+  async function markReady() {
+    if (!currentMatchId) return;
+    const feedback = $('matchFeedback');
+    clearError(feedback);
+    feedback.textContent = 'Отправляем подтверждение…';
+    try {
+      const data = await api('/matches/' + currentMatchId + '/ready', 'POST');
+      renderMatch(data);
+      if ($('matchFeedback')) $('matchFeedback').textContent = 'Готовность подтверждена.';
+      await loadMatches();
+    } catch (error) { showError(feedback, error.message); }
+  }
+
+  async function refreshCurrentMatch() {
+    if (!currentMatchId) return;
+    try {
+      const data = await api('/matches/' + currentMatchId);
+      renderMatch(data);
+    } catch (error) { showError($('matchArea'), error.message); }
+  }
+
+  async function loadMatches() {
+    const area = $('matchesArea');
+    clearError(area);
+    area.textContent = 'Загружаем матчи…';
+    try {
+      const data = await api('/matches');
+      const matches = Array.isArray(data.matches) ? data.matches : [];
+      if (!matches.length) { area.textContent = 'Активных матчей пока нет.'; return; }
+      area.innerHTML = matches.map(match =>
+        '<div class="match-row"><b>Лобби #' + escapeHtml(match.id) +
+        '</b> <span class="pill">' + escapeHtml(match.mode) + '</span>' +
+        '<div class="small">' + escapeHtml(statusLabel(match.status)) +
+        ' · игроков: ' + (Array.isArray(match.players) ? match.players.length : 0) + '</div>' +
+        '<button class="secondary" data-match-id="' + Number(match.id) + '">Открыть</button></div>'
+      ).join('');
+      area.querySelectorAll('[data-match-id]').forEach(button => {
+        button.addEventListener('click', async () => {
+          currentMatchId = Number(button.dataset.matchId);
+          await refreshCurrentMatch();
+          $('queueSection').scrollIntoView({behavior:'smooth'});
+        });
+      });
+    } catch (error) { showError(area, error.message); }
+  }
+
+  async function boot() {
+    const loading = $('loading');
+    try {
+      if (!token) {
+        await telegramLogin();
+      } else {
+        try { await loadProfile(); }
+        catch (error) {
+          if (!tg || !tg.initData || !/401|Authorization|token/i.test(error.message)) throw error;
+          token = '';
+          localStorage.removeItem('arling_token');
+          await telegramLogin();
+        }
+      }
+      await loadProfile();
+      $('app').classList.remove('hidden');
+      loading.classList.add('hidden');
+      await Promise.all([loadLeaderboard(), loadMatches()]);
+    } catch (error) {
+      loading.textContent = 'Не удалось подключить аккаунт.\n\n' + error.message +
+        '\n\nПроверь BOT_TOKEN, APP_SECRET и WEBAPP_URL в Render. Затем закрой Mini App и открой её снова через бота.';
+      showError(loading, loading.textContent);
+    }
+  }
+
+  $('oneMode').addEventListener('click', () => createMatch('1v1'));
+  $('fiveMode').addEventListener('click', () => createMatch('5v5'));
+  $('profileTab').addEventListener('click', () => $('profileSection').scrollIntoView({behavior:'smooth'}));
+  $('topTab').addEventListener('click', () => $('topSection').scrollIntoView({behavior:'smooth'}));
+  $('matchesTab').addEventListener('click', () => $('matchesSection').scrollIntoView({behavior:'smooth'}));
+  $('refreshMatches').addEventListener('click', loadMatches);
+
+  boot();
+})();
+</script>
+</body>
+</html>
